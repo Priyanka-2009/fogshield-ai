@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FogShield AI - Early Fog Warning</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:Arial,sans-serif;background:linear-gradient(180deg,#0b1220,#16233a);color:#fff}
+  .wrap{max-width:1100px;margin:auto;padding:24px} h1{font-size:42px;margin:0} .tag{color:#cbd5e1;font-size:18px}
+  .badge{display:inline-block;background:#334155;padding:8px 14px;border-radius:999px;margin:14px 0;font-weight:bold}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px} @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  .card{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:22px}
+  label{font-weight:bold;display:block;margin:16px 0 8px} select,input[type=text]{width:100%;padding:13px;border-radius:10px;border:0;font-size:16px}
+  input[type=range]{width:100%} button{border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:bold;cursor:pointer;margin:8px 6px 0 0}
+  .primary{background:#facc15;color:#111} .dangerbtn{background:#ef4444;color:#fff} .ghost{background:#e2e8f0;color:#111}
+  .road{height:180px;border-radius:16px;background:linear-gradient(90deg,#14532d 0 18%,#1f2937 18% 82%,#14532d 82%);position:relative;overflow:hidden}
+  .lane{position:absolute;left:49%;top:0;width:8px;height:100%;background:repeating-linear-gradient(#fff 0 28px,transparent 28px 56px)}
+  .fogzone{position:absolute;right:8%;top:18%;width:34%;height:64%;background:rgba(239,68,68,.45);border:2px solid #ef4444;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
+  .car{position:absolute;left:8%;top:43%;font-size:44px;transition:left 2.5s ease}
+  #result{font-size:18px;line-height:1.6} .risk{font-size:34px;font-weight:bold} pre{background:#020617;padding:16px;border-radius:12px;overflow:auto;color:#a5f3fc}
+  li{margin:8px 0;color:#e2e8f0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FogShield AI</h1>
+  <p class="tag">Warning before the fog, not after the accident.</p>
+  <span class="badge" id="mode">Prototype: Mock Mode</span>
+
+  <div class="card">
+    <div class="road"><div class="lane"></div><div class="fogzone">DENSE FOG<br>40m</div><div class="car" id="car">🚗</div></div>
+    <button class="primary" onclick="playDemo()">Play Demo Scenario</button>
+  </div>
+  <br>
+  <div class="grid">
+    <div class="card">
+      <h2>Check Fog Risk</h2>
+      <label>Select Highway</label>
+      <select id="highway">
+        <option>Delhi-Agra Expressway</option><option>Yamuna Expressway</option>
+        <option>Lucknow-Agra Expressway</option><option>NH-44 Punjab</option><option>Delhi-Jaipur Highway</option>
+      </select>
+      <label>Visibility: <span id="visVal">40</span> meters</label>
+      <input type="range" id="visibility" min="10" max="500" value="40" oninput="visVal.textContent=this.value">
+      <div>
+        <button class="ghost" onclick="setVis(400)">Clear 400m</button>
+        <button class="ghost" onclick="setVis(150)">Light Fog 150m</button>
+        <button class="ghost" onclick="setVis(40)">Dense Fog 40m</button>
+      </div>
+      <button class="primary" onclick="checkRisk(false)">Check Fog Risk</button>
+      <button class="dangerbtn" onclick="checkRisk(true)">Report Fog Here</button>
+      <button class="ghost" onclick="speakAlert()">Play Voice Alert</button>
+      <label>AWS API Gateway Endpoint URL</label>
+      <input type="text" id="apiUrl" placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com/report" oninput="updateMode()">
+      <p>Leave empty for mock mode. Paste the AWS endpoint to connect Lambda and DynamoDB.</p>
+    </div>
+
+    <div class="card">
+      <h2>Alert Result</h2>
+      <div id="result">Select visibility and click Check Fog Risk.</div>
+      <h3>Data saved to DynamoDB</h3>
+      <pre id="jsonBox">{}</pre>
+    </div>
+  </div>
+  <br>
+  <div class="card">
+    <h2>AWS Architecture</h2>
+    <p><b>Website (AWS Amplify) → API Gateway → Lambda → DynamoDB</b></p>
+    <h3>Recent Fog Reports</h3>
+    <ul id="reports"></ul>
+    <p><b>Future scope:</b> live GPS geofence, road photo verification, authority dashboard.</p>
+  </div>
+</div>
+<script>
+let lastAlert = "Dense fog ahead. Reduce speed.";
+const parking = {
+  "Delhi-Agra Expressway":"Mathura Toll Plaza parking, 3 km ahead",
+  "Yamuna Expressway":"Jewar Toll Plaza parking, 2 km ahead",
+  "Lucknow-Agra Expressway":"Agra Toll Plaza parking, 4 km ahead",
+  "NH-44 Punjab":"Ludhiana highway dhaba parking, 2 km ahead",
+  "Delhi-Jaipur Highway":"Manesar Toll Plaza parking, 3 km ahead"
+};
+function setVis(v){document.getElementById('visibility').value=v;document.getElementById('visVal').textContent=v;}
+function updateMode(){document.getElementById('mode').textContent=document.getElementById('apiUrl').value.trim()?"AWS Connected":"Prototype: Mock Mode";}
+function calculate(v){
+  if(v>=200)return["Safe",80,"50 meters","#22c55e"];
+  if(v>=100)return["Warning",60,"70 meters","#facc15"];
+  if(v>=50)return["High Risk",40,"100 meters","#fb923c"];
+  if(v>=30)return["Danger",30,"120 meters","#ef4444"];
+  return["Danger",20,"150 meters","#ef4444"];
+}
+function showResult(data){
+  lastAlert=data.alertMessage;
+  document.getElementById('result').innerHTML =
+    `<div class="risk" style="color:${data.color||'#fff'}">${data.riskLevel}</div>
+     <b>Highway:</b> ${data.highway}<br><b>Visibility:</b> ${data.visibilityMeters} meters<br>
+     <b>Safe Speed:</b> ${data.safeSpeedKmph} kmph<br><b>Safe Distance:</b> ${data.safeFollowingDistance}<br>
+     <b>Nearest Safe Parking:</b> ${data.nearestSafeParking}<br><br>${data.alertMessage}`;
+  document.getElementById('jsonBox').textContent=JSON.stringify(data,null,2);
+}
+function addReport(data){
+  const li=document.createElement('li');
+  li.textContent=`${new Date().toLocaleTimeString()} - ${data.highway} - ${data.visibilityMeters}m - ${data.riskLevel} - Safe speed ${data.safeSpeedKmph} kmph`;
+  document.getElementById('reports').prepend(li);
+}
+async function checkRisk(saveReport){
+  const highway=document.getElementById('highway').value;
+  const visibility=Number(document.getElementById('visibility').value);
+  const apiUrl=document.getElementById('apiUrl').value.trim();
+  const [risk,speed,distance,color]=calculate(visibility);
+  let data={reportId:crypto.randomUUID(),highway,visibilityMeters:visibility,riskLevel:risk,safeSpeedKmph:speed,
+    safeFollowingDistance:distance,nearestSafeParking:parking[highway],color,
+    alertMessage:`${risk}. Dense fog ahead on ${highway}. Visibility is ${visibility} meters. Reduce speed to ${speed} kmph.`,
+    timestamp:new Date().toISOString()};
+  if(apiUrl){
+    try{
+      const res=await fetch(apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({highway,visibility})});
+      const awsData=await res.json();
+      if(!res.ok) throw new Error(awsData.error||"AWS API error");
+      data={...data,...awsData,color};
+      document.getElementById('mode').textContent="AWS Connected";
+    }catch(e){
+      alert("AWS connection failed, showing mock result. Error: "+e.message);
+      document.getElementById('mode').textContent="AWS Error - Mock Mode";
+    }
+  }
+  showResult(data);
+  if(saveReport) addReport(data);
+}
+function speakAlert(){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(lastAlert));}
+function playDemo(){
+  const car=document.getElementById('car');car.style.left='8%';setVis(40);
+  setTimeout(()=>{car.style.left='48%';},100);
+  setTimeout(()=>{checkRisk(true);speakAlert();},2700);
+}
+checkRisk(true);
+</script>
+</body>
+</html>
