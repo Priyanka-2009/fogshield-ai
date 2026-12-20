@@ -1,36 +1,34 @@
 # FogShield AI
 
-**Warning before the fog, not after the accident.**
+**Warning Before the Fog, Not After the Accident.**
 
-FogShield AI is a winter highway safety prototype built for the AWS Winter Hackathon. Dense winter fog reduces visibility on Indian highways, and drivers often enter fog patches at high speed because existing navigation apps warn only after traffic slows down or an accident happens.
+FogShield AI is a software-based winter road safety prototype for the AWS Winter Hackathon. It identifies reported fog zones, warns approaching drivers with a simulated vehicle demo, accepts community fog reports, and gives highway authorities a centralized review dashboard.
 
-## Core Feature
+## Features
 
-The user selects a highway stretch and visibility level. FogShield AI instantly returns:
+- Driver dashboard with simulated vehicle and red, orange, and yellow fog zones
+- Distance to nearest reported fog zone with advance warning
+- Voice alert and visibility-based prototype advisory
+- Community report form with reporter, highway, location, visibility, severity, and optional photograph
+- Authority dashboard with total, severe, and pending report counts
+- Report review action
 
-- Fog risk level: Safe, Warning, High Risk, or Danger
-- Safe speed for that visibility
-- Safe following distance
-- Voice alert message
-- Nearest safe parking suggestion
-- Fog report saved for highway authorities
+Simulated vehicle and sample fog zones are demonstration data. This is not real GPS tracking, photographs are not AI-verified, and speed guidance is a prototype advisory, not a certified recommendation.
 
-## How AWS Is Used
+## AWS Architecture
 
-`Website (AWS Amplify) -> API Gateway -> Lambda -> DynamoDB`
+`Browser -> AWS Amplify Hosting -> Amazon API Gateway -> AWS Lambda -> Amazon DynamoDB / Amazon S3`
 
-- **AWS Amplify:** Hosts the website
-- **Amazon API Gateway:** Receives fog report requests from the website
-- **AWS Lambda:** Calculates fog risk and safe speed
-- **Amazon DynamoDB:** Stores fog reports in the `FogReports` table
+- **AWS Amplify Hosting:** Hosts the web application
+- **Amazon API Gateway:** HTTP API endpoints
+- **AWS Lambda:** Processes reports, retrieves data, and generates presigned upload URLs
+- **Amazon DynamoDB:** Stores fog reports, visibility information, and review status
+- **Amazon S3:** Stores uploaded photographs using presigned upload URLs
+- **AWS IAM:** Manages permissions between AWS services
+- **Amazon CloudWatch:** Monitors Lambda logs and errors
 
-## Run Locally
+The prototype works in mock mode. Paste a deployed API Gateway endpoint ending in `/report` into the app to connect the report flow to Lambda and DynamoDB.
 
-Open `index.html` in a browser. The app works in mock mode without AWS. To connect AWS, paste the API Gateway endpoint URL ending with `/report` into the endpoint box in the app.
+## How to Run
 
-## Future Scope
-
-- Live GPS geofence warning 2 km before a fog patch
-- Road photo verification for fog reports
-- Live dashboard for highway authorities
-- Voice alerts in Hindi and Tamil
+Open `index.html` in a browser, or host this repository using AWS Amplify Hosting.
